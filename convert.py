@@ -20,7 +20,7 @@ def geometry(path, target_width):
         'stream=width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,start_time:'
         'stream_side_data=rotation:format=start_time', '-of', 'json', str(path)]))
     if not info.get('streams'):
-        raise ValueError('В файле нет видеодорожки')
+        raise ValueError('The input file has no video stream')
     stream = info['streams'][0]
     for key in ('avg_frame_rate', 'r_frame_rate'):
         try:
@@ -30,9 +30,9 @@ def geometry(path, target_width):
         except (KeyError, ValueError, ZeroDivisionError):
             pass
     else:
-        raise ValueError('Не удалось определить частоту кадров')
+        raise ValueError('Could not determine the frame rate')
 
-    # FFmpeg поворачивает изображение по метаданным до масштабирования.
+    # FFmpeg applies the rotation specified in the metadata before scaling.
     w, h = stream['width'], stream['height']
     sar = stream.get('sample_aspect_ratio', '1:1')
     aspect = w / h
@@ -52,9 +52,9 @@ def convert(args, dest):
     w, h, rate, offset = geometry(src, args.width)
     fps = float(rate)
     effect = Zeta(w)
-    print(f'{w} × {h}, {rate} fps, до {args.zeros} волн', file=sys.stderr)
+    print(f'{w} × {h}, {rate} fps, wave limit set to {args.zeros}.', file=sys.stderr)
     ff = ['ffmpeg', '-nostdin', '-v', 'error', '-xerror']
-    # Для переменной частоты кадров приводим видео к средней частоте по меткам времени.
+    # For variable frame rates, use timestamps to resample at the average frame rate.
     decode = ff + ['-i', src, '-map', '0:V:0', '-vf',
                    f'setpts=PTS-STARTPTS,fps={rate},scale={w}:{h}:flags=lanczos,setsar=1']
     if args.seconds:
@@ -70,57 +70,57 @@ def convert(args, dest):
         try:
             while data := dec.stdout.read(w * h):
                 if len(data) != w * h:
-                    raise ValueError('Неполный кадр от FFmpeg')
+                    raise ValueError('FFmpeg returned an incomplete frame')
                 image = np.frombuffer(data, np.uint8).reshape(h, w)
-                # Логарифмическая шкала даёт одинаковое время каждому удвоению.
+                # On a logarithmic scale, each doubling takes the same amount of time.
                 progress = min(1., frame / (fps * args.build)) if args.build else 1.
                 n = round(args.zeros ** progress)
                 result = effect.render(image, n=n)
                 if result.shape != (h, w) or result.dtype != np.uint8:
-                    raise ValueError('Фильтр вернул кадр неверного размера или типа')
+                    raise ValueError('The filter returned a frame with the wrong dimensions or data type')
                 enc.stdin.write(result.tobytes())
                 frame += 1
                 if frame % max(1, round(fps)) == 0:
-                    print(f'\r{frame / fps:.1f} с   {n} волн', end='', file=sys.stderr, flush=True)
+                    print(f'\r{frame / fps:.1f} s   waves ({n})', end='', file=sys.stderr, flush=True)
             enc.stdin.close()
             if dec.wait() or enc.wait() or not frame:
-                raise RuntimeError('FFmpeg не смог завершить обработку')
+                raise RuntimeError('FFmpeg failed to finish processing the video')
         finally:
             for process in (dec, enc):
                 if process.poll() is None:
                     process.terminate()
-    # Длительность известна после декодирования. Видео больше не перекодируем.
+    # Decoding gives us the duration. Copy the video stream without re-encoding it.
     duration = float(frame / rate)
     sp.run(ff + [
         '-i', str(silent), '-itsoffset', str(offset), '-i', src,
         '-map', '0:v:0', '-map', '1:a:0?', '-c:v', 'copy',
         '-af', f'aresample=async=1:first_pts=0,apad,atrim=duration={duration}',
         '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', str(dest)], check=True)
-    print(f'\rГотово, {frame} кадров ({frame / fps:.2f} с)', file=sys.stderr)
+    print(f'\rDone. Total frames {frame} ({frame / fps:.2f} s)', file=sys.stderr)
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Собрать чёрно-белый клип из волн по нулям дзета-функции.')
-    parser.add_argument('input', type=Path, help='исходное видео')
-    parser.add_argument('output', type=Path, help='новый файл .mp4')
-    parser.add_argument('--width', type=int, help='чётная ширина в пикселях, по умолчанию исходная')
-    parser.add_argument('--seconds', type=float, help='обработать только первые N секунд')
-    parser.add_argument('--zeros', type=int, default=512, help='число нулей от 1 до 512 (по умолчанию 512)')
-    parser.add_argument('--build', type=float, default=0, help='за N секунд нарастить число волн от 1 до --zeros')
-    parser.add_argument('--crf', type=int, default=16, help='качество H.264, от 0 до 51, меньше — лучше (по умолчанию 16)')
+    parser = argparse.ArgumentParser(description='Reconstruct a black-and-white video using waves based on the zeros of the Riemann zeta function.')
+    parser.add_argument('input', type=Path, help='source video')
+    parser.add_argument('output', type=Path, help='new .mp4 file')
+    parser.add_argument('--width', type=int, help='even width in pixels (defaults to the source width)')
+    parser.add_argument('--seconds', type=float, help='process only the first N seconds')
+    parser.add_argument('--zeros', type=int, default=512, help='number of zeros from 1 to 512 (default 512)')
+    parser.add_argument('--build', type=float, default=0, help='increase the wave count from 1 to --zeros over N seconds')
+    parser.add_argument('--crf', type=int, default=16, help='H.264 quality from 0 to 51, lower is better (default 16)')
     args = parser.parse_args()
     if not args.input.is_file():
-        parser.error('Не найден исходный файл')
+        parser.error('Input file not found')
     if args.output.exists() or args.output.suffix.lower() != '.mp4':
-        parser.error('Выберите свободное имя с расширением .mp4')
+        parser.error('Choose an unused filename ending in .mp4')
     if args.width is not None and (args.width < 2 or args.width % 2):
-        parser.error('--width должна быть положительной и чётной')
+        parser.error('--width must be a positive even number')
     if not 1 <= args.zeros <= 512 or not 0 <= args.crf <= 51:
-        parser.error('Требуется 1 ≤ --zeros ≤ 512 и 0 ≤ --crf ≤ 51')
+        parser.error('--zeros must be between 1 and 512 and --crf between 0 and 51')
     if not 0 <= args.build < math.inf or (args.seconds is not None and not 0 < args.seconds < math.inf):
-        parser.error('Требуется --build ≥ 0 и --seconds > 0')
+        parser.error('--build must be nonnegative and --seconds must be positive')
     if not all(shutil.which(exe) for exe in ('ffmpeg', 'ffprobe')):
-        parser.error('Добавьте ffmpeg и ffprobe в PATH')
+        parser.error('Add ffmpeg and ffprobe to your PATH')
     try:
         args.output.parent.mkdir(exist_ok=True, parents=True)
         with tempfile.TemporaryDirectory(dir=args.output.parent) as tmp:
@@ -128,7 +128,7 @@ def main():
             convert(args, dest)
             dest.rename(args.output)
     except (OSError, ValueError, RuntimeError, sp.CalledProcessError) as exc:
-        parser.exit(1, f'Ошибка обработки. {exc}\n')
+        parser.exit(1, f'Processing failed. {exc}\n')
 
 
 if __name__ == '__main__':

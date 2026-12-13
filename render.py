@@ -15,9 +15,9 @@ def run(input_file, output_file, seconds):
                 '-show_entries','stream=width,height,avg_frame_rate,duration','-of','json',str(src)]))['streams'][0]
     if ((meta['width'],meta['height'],meta['avg_frame_rate'])!=(480,360,'30/1')
         or abs(float(meta['duration'])-219.067)>.05):
-        raise SystemExit('Для этой постановки нужен исходный клип 480 × 360, 30 fps, 3:39. Для других файлов есть convert.py.')
+        raise SystemExit('This render requires the original 480 × 360, 30 fps clip (3:39). Use convert.py for other videos.')
     if dst.exists() or dst.suffix.lower()!='.mp4':
-        raise SystemExit('Укажи свободное имя с расширением .mp4')
+        raise SystemExit('Choose an unused filename ending in .mp4')
     dst.parent.mkdir(exist_ok=True,parents=True)
     root=Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
@@ -30,7 +30,7 @@ def run(input_file, output_file, seconds):
                    '-pix_fmt','gray','-fps_mode','passthrough','-f','rawvideo','samples.raw'],cwd=tmp,check=True)
         raws=tmp/'samples.raw'
         if raws.stat().st_size!=6572*480*360:
-            raise SystemExit('Ожидалось 6572 кадра в исходном видео')
+            raise SystemExit('Expected 6572 frames in the source video')
         # Original video starts one frame later than audio. Fill the missing
         # first frame explicitly, avoiding version-specific FFmpeg sync defaults.
         with raws.open('rb') as f, (tmp/'film.raw').open('wb') as out:
@@ -50,17 +50,17 @@ def run(input_file, output_file, seconds):
             try:
                 sp.run(command+['video.mp4'],stdin=proc.stdout,cwd=tmp,check=True)
             finally:proc.stdout.close()
-            if proc.wait():raise SystemExit('Рендер прерван')
-        if dst.exists():raise SystemExit('Указанное имя уже занято')
+            if proc.wait():raise SystemExit('Rendering stopped before completion')
+        if dst.exists():raise SystemExit('The output file already exists')
         (tmp/'video.mp4').rename(dst)
     print(dst)
 
 if __name__=='__main__':
-    ap=argparse.ArgumentParser(description='Воссоздать монтаж Bad Apple!! × Riemann на macOS')
+    ap=argparse.ArgumentParser(description='Recreate the Bad Apple!! × Riemann video on macOS.')
     ap.add_argument('input',type=Path)
     ap.add_argument('output',type=Path)
-    ap.add_argument('--seconds',type=float,help='только первые N секунд')
+    ap.add_argument('--seconds',type=float,help='render only the first N seconds')
     a=ap.parse_args()
     if a.seconds is not None and not 1/30<=a.seconds<=223:
-        ap.error('Задай от 1/30 до 223 секунд')
+        ap.error('--seconds must be between 1/30 and 223')
     run(a.input,a.output,a.seconds)

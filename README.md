@@ -1,39 +1,57 @@
 # Bad Apple!! but it’s the Riemann Hypothesis (Theorem)
 
-видос https://www.youtube.com/watch?v=YMgo1bI9Q5k
+[Watch the video on YouTube](https://www.youtube.com/watch?v=YMgo1bI9Q5k)
 
-## Как получаются силуэты
+## How the waves form the silhouettes
 
-У каждого выбранного нуля на критической прямой есть естественная волна
+Each zero ρₙ = ½ + iγₙ on the critical line gives us a wave.
 
     exp((ρₙ − ½)x) = exp(iγₙx) = cos(γₙx) + i sin(γₙx).
 
-Для каждой строки каждого кадра программа ищет коэффициенты
+For each horizontal line in each frame, the program fits a sum of these waves to the brightness of the pixels along that line.
 
     L(x) = c + Σₙ [aₙ cos(γₙx) + bₙ sin(γₙx)],   n = 1…N.
 
-Частоты γₙ одинаковы для всех кадров. Исходная картинка задаёт амплитуды, фазы и средний уровень. Сам клип нельзя восстановить из одного списка нулей. Гипотеза Римана утверждает, что все нетривиальные нули лежат на прямой Re(s) = ½. В ролике использован конечный набор уже известных нулей. Справка и формулировка есть в [NIST DLMF §25.10](https://dlmf.nist.gov/25.10) и у [Clay Mathematics Institute](https://www.claymath.org/millennium/riemann-hypothesis/).
+The frequencies γₙ stay the same throughout the video. The original frames determine the amplitudes, phases and baseline brightness. The zeros alone can’t tell you what the video looks like.
 
-1. Яркость кадра 480 × 360 усредняется по площади до 448 столбцов и 168 строк.
-2. Для каждой строки на интервале [−0.45, 0.45] решается задача наименьших квадратов с регуляризацией 0.00015. При 512 частотах решений без регуляризации было бы много. Матрицы подбора коэффициентов и вычисления суммы заранее перемножены, поэтому полный рендер обходится без повторных решений системы.
-3. Сумма вычисляется в 1344 точках по горизонтали. Сигнал управляет яркостью, толщиной и высотой штриха. Отдельное колебание линий и акценты на басовых ударах относятся к оформлению. Видеоряд из исходника поверх суммы не накладывается.
-4. Финальный холст имеет размер 1920 × 1080. Область клипа 1344 × 1008 сохраняет исходные пропорции 4:3. У оригинала звук начинается с 0, а первый кадр с 1/30 секунды. В начале добавлена копия первого чёрного кадра, чтобы сохранить эту синхронизацию. Исходная дорожка AAC копируется побитово.
+The Riemann Hypothesis (Theorem) states that every nontrivial zero of the Riemann zeta function lies on the line Re(s) = ½. This video uses a finite set of known zeros. For background and a formal statement, see [NIST DLMF §25.10](https://dlmf.nist.gov/25.10) and the [Clay Mathematics Institute](https://www.claymath.org/millennium/riemann-hypothesis/).
 
-## Как повторить монтаж
-Команды из каталога с распакованным архивом, оригинал видео, который нужно скачать https://www.youtube.com/watch?v=FtutLA63Cp8
+1. The program downsamples each 480 × 360 frame to 448 columns and 168 rows by averaging brightness over the area of each output pixel.
+2. For each row, it fits the waves over the interval [−0.45, 0.45] using least squares with a regularization parameter of 0.00015. With 512 frequencies, the unregularized problem would have many solutions. The program multiplies the fitting and evaluation matrices in advance so it can reuse the result across frames.
+3. The renderer evaluates the sum at 1,344 points along each row. The resulting signal controls the brightness, thickness and vertical position of each stroke. The lines also sway and pulse on bass hits for visual effect. No part of the original frame is overlaid on the reconstruction.
+4. The 1,344 × 1,008 image keeps the original 4:3 aspect ratio on a 1,920 × 1,080 canvas. In the source video, the audio starts at time zero and the first frame appears 1/30 of a second later. The renderer duplicates the first black frame to preserve that timing and copies the original AAC audio bit for bit.
 
-    python3 -m pip install numpy pillow
-    python3 render.py "исходный клип.mp4" preview.mp4 --seconds 12
-    python3 render.py "исходный клип.mp4" result.mp4
+## Recreate the video
 
-## Как применить тот же расчёт к другому видео
+Download the [original Bad Apple!! video](https://www.youtube.com/watch?v=FtutLA63Cp8) and save it as `source.mp4` in the project directory. The full renderer expects the 480 × 360, 30 fps version (3:39) and runs on macOS with `clang++`, `ffmpeg` and `ffprobe` installed.
 
-Для обработки без подписей, титров и вертикального смещения линий достаточно NumPy, FFmpeg и ffprobe. Скрипт convert.py сохраняет пропорции, переводит изображение в градации серого, нормализует переменный fps к среднему и при наличии звука перекодирует первую дорожку в AAC.
+From the project directory, install the Python dependencies and render a 12-second preview.
 
-    python3 convert.py input.mp4 output.mp4 --width 1280 --build 5 --zeros 512
+```sh
+python3 -m pip install numpy pillow
+python3 render.py source.mp4 preview.mp4 --seconds 12
+```
 
-Параметр --build задаёт время нарастания числа волн в секундах. С помощью --seconds 15 можно ограничиться началом ролика.
+To render the full video, omit `--seconds`.
 
-## Проверка чисел
+```sh
+python3 render.py source.mp4 result.mp4
+```
 
-В zeros.txt записаны 512 положительных ординат. Скрипт zeros.py вычисляет их локально через функцию Харди и формулу Эйлера — Маклорена. В нём есть численная проверка невязок. Для исходного набора все 512 ординат совпали до девяти знаков после запятой с [таблицей Эндрю Одлыжко](https://www-users.cse.umn.edu/~odlyzko/zeta_tables/zeros1). Численная проверка конечного набора ничего не решает для оставшихся бесконечно многих нулей.
+## Try it on another video
+
+`convert.py` applies the same reconstruction without labels, titles or vertical line displacement. It only needs NumPy, FFmpeg and ffprobe.
+
+The script preserves the aspect ratio and converts the video to grayscale. For variable-frame-rate input, it uses the average frame rate as the output’s constant frame rate. If the video has audio, the script re-encodes the first audio track as AAC.
+
+```sh
+python3 convert.py input.mp4 output.mp4 --width 1280 --build 5 --zeros 512
+```
+
+`--build` sets how many seconds it takes to go from one wave to the number specified by `--zeros`. Add `--seconds 15` to process only the first 15 seconds.
+
+## Checking the zeros
+
+`zeros.txt` contains the first 512 positive imaginary parts of the nontrivial zeros of the Riemann zeta function. `zeros.py` computes them locally using Hardy’s Z-function and the Euler–Maclaurin formula, then checks the residuals numerically.
+
+All 512 values in the original dataset matched [Andrew Odlyzko’s table](https://www-users.cse.umn.edu/~odlyzko/zeta_tables/zeros1) to nine decimal places. Checking a finite set of zeros tells us nothing conclusive about the infinitely many that remain.
