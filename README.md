@@ -1,5 +1,7 @@
 # Bad Apple!! but it’s the Riemann Hypothesis (Theorem)
 
+видос https://www.youtube.com/watch?v=YMgo1bI9Q5k
+
 ## Как получаются силуэты
 
 У каждого выбранного нуля на критической прямой есть естественная волна
